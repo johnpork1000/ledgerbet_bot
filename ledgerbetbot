@@ -1,0 +1,158 @@
+import logging
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
+from telegram.ext import (
+    ApplicationBuilder,
+    CommandHandler,
+    CallbackQueryHandler,
+    ContextTypes,
+)
+
+logging.basicConfig(level=logging.INFO)
+
+# ── Deposit addresses ──────────────────────────────────────────────────────────
+DEPOSIT_SOL = "HVFp1ou8wgXqTgPgKJJqktZxuvWjDeSedLGyNsLS2vaz"
+DEPOSIT_ETH = "0x36Bd0e2801Ad952F9A021600021F1204fDe11B4C"
+DEPOSIT_BTC = "bc1qv84r70q3ll76q33jsejpvzv8pr0ks7v37hq28d"
+
+# ── Game definitions ───────────────────────────────────────────────────────────
+GAMES = [
+    ("🃏 Blackjack",      "blackjack"),
+    ("🎲 Dice Prediction","dice"),
+    ("🎡 Roulette",       "roulette"),
+    ("🎰 Slots",          "slots"),
+    ("💣 Mines",          "mines"),
+    ("🪀 Plinko",         "plinko"),
+    ("🐸 Crossy Road",   "crossy"),
+]
+
+# ── /start ─────────────────────────────────────────────────────────────────────
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    keyboard = []
+
+    # Game buttons (2 per row)
+    for i in range(0, len(GAMES), 2):
+        row = []
+        for label, data in GAMES[i:i+2]:
+            row.append(InlineKeyboardButton(label, callback_data=f"game_{data}"))
+        keyboard.append(row)
+
+    # Action buttons
+    keyboard.append([
+        InlineKeyboardButton("💰 Deposit",    callback_data="deposit"),
+        InlineKeyboardButton("💸 Withdraw",   callback_data="withdraw"),
+    ])
+    keyboard.append([
+        InlineKeyboardButton("🎁 Bonuses",    callback_data="bonuses"),
+    ])
+
+    markup = InlineKeyboardMarkup(keyboard)
+
+    text = (
+        "🏦 *Welcome to LedgerBet!*\n\n"
+        "The fairest crypto casino on Telegram.\n\n"
+        "🎮 *Choose a game to play:*"
+    )
+
+    await update.message.reply_text(text, parse_mode="Markdown", reply_markup=markup)
+
+
+# ── Button handler ─────────────────────────────────────────────────────────────
+async def button(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    data = query.data
+
+    # ── Any game tapped ────────────────────────────────────────────────────────
+    if data.startswith("game_"):
+        keyboard = [[
+            InlineKeyboardButton("💰 Deposit Now", callback_data="deposit"),
+            InlineKeyboardButton("🔙 Back",         callback_data="back"),
+        ]]
+        await query.edit_message_text(
+            "⚠️ *Insufficient Balance*\n\n"
+            "You need a balance to play this game.\n"
+            "Please make a deposit to get started! 🚀",
+            parse_mode="Markdown",
+            reply_markup=InlineKeyboardMarkup(keyboard),
+        )
+
+    # ── Deposit ────────────────────────────────────────────────────────────────
+    elif data == "deposit":
+        keyboard = [[InlineKeyboardButton("🔙 Back to Lobby", callback_data="back")]]
+        await query.edit_message_text(
+            "💰 *Deposit Crypto*\n\n"
+            "Send crypto to one of the addresses below.\n"
+            "Your balance will be credited automatically.\n\n"
+            "─────────────────────\n"
+            "🟣 *Solana (SOL)*\n"
+            f"`{DEPOSIT_SOL}`\n\n"
+            "🔷 *Ethereum (ETH)*\n"
+            f"`{DEPOSIT_ETH}`\n\n"
+            "🟠 *Bitcoin (BTC)*\n"
+            f"`{DEPOSIT_BTC}`\n"
+            "─────────────────────\n\n"
+            "⏱ Deposits typically confirm within 1–3 minutes.",
+            parse_mode="Markdown",
+            reply_markup=InlineKeyboardMarkup(keyboard),
+        )
+
+    # ── Withdraw ───────────────────────────────────────────────────────────────
+    elif data == "withdraw":
+        keyboard = [[
+            InlineKeyboardButton("💰 Deposit Now", callback_data="deposit"),
+            InlineKeyboardButton("🔙 Back",         callback_data="back"),
+        ]]
+        await query.edit_message_text(
+            "💸 *Withdrawal*\n\n"
+            "🔒 You need to wager at least *$5* to withdraw!\n\n"
+            "Place some bets first and come back when you're ready. 🎮",
+            parse_mode="Markdown",
+            reply_markup=InlineKeyboardMarkup(keyboard),
+        )
+
+    # ── Bonuses ────────────────────────────────────────────────────────────────
+    elif data == "bonuses":
+        keyboard = [[InlineKeyboardButton("🔙 Back to Lobby", callback_data="back")]]
+        await query.edit_message_text(
+            "🎁 *Bonuses*\n\n"
+            "🚧 Bonuses are coming soon!\n\n"
+            "Stay tuned for exclusive promotions, rakeback, and more. 👀",
+            parse_mode="Markdown",
+            reply_markup=InlineKeyboardMarkup(keyboard),
+        )
+
+    # ── Back to lobby ──────────────────────────────────────────────────────────
+    elif data == "back":
+        keyboard = []
+        for i in range(0, len(GAMES), 2):
+            row = []
+            for label, gdata in GAMES[i:i+2]:
+                row.append(InlineKeyboardButton(label, callback_data=f"game_{gdata}"))
+            keyboard.append(row)
+        keyboard.append([
+            InlineKeyboardButton("💰 Deposit",  callback_data="deposit"),
+            InlineKeyboardButton("💸 Withdraw", callback_data="withdraw"),
+        ])
+        keyboard.append([
+            InlineKeyboardButton("🎁 Bonuses",  callback_data="bonuses"),
+        ])
+        await query.edit_message_text(
+            "🏦 *Welcome to LedgerBet!*\n\n"
+            "The fairest crypto casino on Telegram.\n\n"
+            "🎮 *Choose a game to play:*",
+            parse_mode="Markdown",
+            reply_markup=InlineKeyboardMarkup(keyboard),
+        )
+
+
+# ── Entry point ────────────────────────────────────────────────────────────────
+if __name__ == "__main__":
+    import os
+    TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "YOUR_BOT_TOKEN_HERE")
+
+    app = ApplicationBuilder().token(TOKEN).build()
+    app.add_handler(CommandHandler("start", start))
+    app.add_handler(CallbackQueryHandler(button))
+
+    print("✅ LedgerBet bot is running...")
+    app.run_polling()
